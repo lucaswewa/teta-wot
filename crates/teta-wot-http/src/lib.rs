@@ -58,6 +58,7 @@ use uuid::Uuid;
 
 pub use auth::{Access, Auth, Authenticator, Authorizer, FirstMessageAuth, Operation, Rejection};
 pub use binary::{BINARY_STREAM_MEDIA_TYPE, Subscriber};
+pub use cors::Cors;
 pub use docs::{OFFLINE as DOCS_OFFLINE, REDOC_VERSION, SWAGGER_UI_VERSION};
 pub use endpoint::{Endpoint, PathParams};
 pub use fallback::{FallbackPage, fallback_router};
@@ -97,6 +98,9 @@ pub struct HttpOptions {
     /// Pluggable authentication and authorisation. Its authenticator, if
     /// set, takes the place of `security`.
     pub auth: Auth,
+    /// Which web pages may use the server from a browser, by their origin:
+    /// every origin by default ([`Cors`]).
+    pub cors: Cors,
 }
 
 impl Default for HttpOptions {
@@ -109,6 +113,7 @@ impl Default for HttpOptions {
             profile: WireProfile::default(),
             security: None,
             auth: Auth::default(),
+            cors: Cors::default(),
         }
     }
 }
@@ -221,6 +226,9 @@ pub enum RouteError {
         /// The method and path.
         route: String,
     },
+    /// An origin given to [`Cors::origins`] isn't written as one.
+    #[error("invalid CORS origin `{0}`: it must be like `http://localhost:8000`, with no path")]
+    InvalidOrigin(String),
     /// A custom endpoint wasn't made with [`Endpoint`].
     #[error("the endpoint `{path}` of Thing `{thing}` wasn't made with `teta_wot::http::Endpoint`")]
     ForeignEndpoint {
@@ -252,7 +260,8 @@ pub fn router(runtime: Arc<Runtime>, options: HttpOptions) -> Result<Router, Rou
 ///   credentials. They must not have a fallback.
 /// - **`wrap`** adds layers around every route, the Things' and the merged
 ///   ones (`|all| all.layer(…)`).
-/// - **CORS** wraps everything.
+/// - **CORS** wraps everything, for the origins
+///   [`cors`](HttpOptions::cors) allows.
 /// - **Every request carries `shutdown`,** for the [`ShutdownToken`]
 ///   extractor.
 pub fn router_with(
@@ -272,6 +281,11 @@ pub fn router_with(
     if !prefix_ok {
         return Err(RouteError::InvalidPrefix(options.api_prefix));
     }
+    options.cors.check()?;
+    let policy = Arc::new(cors::Policy {
+        cors: options.cors.clone(),
+        profile: options.profile,
+    });
     let things = routes::Routes::build(&runtime, &options.api_prefix)?;
     let openapi = serde_json::to_vec(&openapi::openapi(&runtime, &options))
         .unwrap_or_default()
@@ -296,7 +310,7 @@ pub fn router_with(
         .merge(merged);
     Ok(wrap(all)
         .layer(axum::Extension(shutdown))
-        .layer(axum::middleware::from_fn(cors::cors)))
+        .layer(axum::middleware::from_fn_with_state(policy, cors::cors)))
 }
 
 /// A Thing's Thing Description as the server serves it at `base` (such as

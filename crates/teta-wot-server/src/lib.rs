@@ -33,7 +33,7 @@ use axum::serve::Listener;
 use teta_wot_core::{
     BuildError, FromConfig, Runtime, RuntimeBuilder, SlotSelection, StartupError, Thing,
 };
-use teta_wot_http::{HttpOptions, RouteError};
+use teta_wot_http::{Cors, HttpOptions, RouteError};
 use tokio::net::TcpListener;
 use tower::{Layer, Service};
 
@@ -276,6 +276,14 @@ impl ThingServerBuilder {
     /// TDs. TDs, discovery and the docs stay public.
     pub fn security(mut self, security: Security) -> Self {
         self.http.security = Some(security);
+        self
+    }
+
+    /// Which web pages may use the server from a browser, by their origin:
+    /// [`Cors::any_origin`], the default, or only those
+    /// [`Cors::origins`] lists, and the server's own.
+    pub fn cors(mut self, cors: Cors) -> Self {
+        self.http.cors = cors;
         self
     }
 

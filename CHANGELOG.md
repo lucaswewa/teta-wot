@@ -4,6 +4,20 @@ All notable changes to `teta-wot` are recorded here, in the format of [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- **CORS for chosen origins.** `Cors::origins([…])`, in `HttpOptions::cors` or through `ThingServerBuilder::cors`, allows only the web pages it lists, and the server's own: those whose origin's host and port are the request's `Host`.
+  - **A listed origin** is answered as before: mirrored, with credentials.
+  - **Any other** is refused: its preflights with Starlette's `400 Disallowed CORS origin`, and its other requests with `403`, before they reach a route. Browsers send some requests without a preflight, such as a form's `POST`, and don't apply CORS to WebSockets.
+  - **A request without an `Origin`** is never refused for it.
+  - **An origin written with a path,** a trailing slash, `*` or `null` fails the build, with `RouteError::InvalidOrigin`.
+  - **The default is unchanged:** `Cors::any_origin()`, every origin mirrored with credentials. The fallback server keeps it.
+  - **The `custom-routes` example** allows a desktop app's page, and shows another origin's preflight and WebSocket refused.
+
+### Changed
+
+- **`HttpOptions` has a new public field, `cors`.** Code that builds `HttpOptions` with a struct literal must add `cors: Default::default()`, or end with `..HttpOptions::default()`.
+
 ## [0.2.0] - 2026-11-11
 
 Linux support, path parameters, your own routes and layers, TLS and HTTP/2, binary streams, and pluggable authentication. Upgrading from 0.1 needs code changes only where `HttpOptions` or `EndpointLink` is built with a struct literal. Problem types have new URIs, and WebSocket clients of servers that require credentials are refused differently. The guide's [*Migrating*](https://github.com/lucaswewa/teta-wot/blob/v0.2.0/docs/guide/src/migration.md) page has the details.

@@ -8,6 +8,7 @@
 - `ThingServerBuilder::layer` with `axum::middleware::from_fn`;
 - the `ShutdownToken` extractor;
 - `Security::bearer`;
+- `ThingServerBuilder::cors` with `Cors::origins`;
 - `ThingServer::serve_with`;
 - a `tokio-tungstenite` WebSocket client.
 
@@ -23,5 +24,7 @@ It shows:
 
 - the merged health check refused without the token, then answering with it;
 - a Thing's property answering through the same layer;
+- a preflight from the desktop app's page allowed, and one from elsewhere refused with `400`;
+- a WebSocket from elsewhere refused with `403`, as every other request from there is;
 - three ticks from the merged WebSocket;
 - how quickly the WebSocket and then the server stop once the shutdown starts. It exits with a non-zero status if that takes two seconds or more.

@@ -5,12 +5,12 @@
 use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::middleware::from_fn;
+use axum::middleware::from_fn_with_state;
 use axum::response::Response;
 use http::header::{CONTENT_TYPE, LOCATION};
 use http::{HeaderValue, StatusCode};
 
-use crate::cors::cors;
+use crate::cors::{Policy, cors};
 
 /// What the fallback page shows.
 #[derive(Debug, Clone, Default)]
@@ -82,7 +82,7 @@ pub fn fallback_router(page: FallbackPage) -> Router {
             let html = html.clone();
             async move { answer(&html, request.uri().path()) }
         })
-        .layer(from_fn(cors))
+        .layer(from_fn_with_state(Policy::any_origin(), cors))
 }
 
 fn answer(html: &str, path: &str) -> Response {

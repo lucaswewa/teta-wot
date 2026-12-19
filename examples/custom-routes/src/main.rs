@@ -5,7 +5,8 @@
 //! Beside a lamp Thing, the application serves a health check, and a
 //! WebSocket of ticks that ends as soon as the server starts shutting down.
 //! A layer stamps every answer, the Things' included. The server needs a
-//! bearer token.
+//! bearer token, and only a desktop app's page, besides the server's own,
+//! may use it from a browser.
 
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -19,12 +20,19 @@ use teta_wot::http::axum::middleware::{self, Next};
 use teta_wot::http::axum::response::Response;
 use teta_wot::http::axum::routing::get;
 use teta_wot::prelude::*;
-use teta_wot::server::Security;
+use teta_wot::server::{Cors, Security};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::tungstenite::Error as WsError;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 const TOKEN: &str = "let-me-in";
+
+/// The page that may use the server from a browser, besides its own.
+const DESKTOP: &str = "http://tauri.localhost";
+
+/// A page that may not.
+const ELSEWHERE: &str = "https://elsewhere.example";
 
 /// A lamp.
 #[derive(Thing)]
@@ -75,6 +83,7 @@ async fn run() -> anyhow::Result<()> {
     let server = ThingServer::builder()
         .thing("lamp", Lamp::default())
         .security(Security::bearer(TOKEN))
+        .cors(Cors::origins([DESKTOP]))
         .merge(
             Router::new()
                 .route("/health", get(|| async { "ok" }))
@@ -102,6 +111,35 @@ async fn run() -> anyhow::Result<()> {
             "GET {path} (token: {}) → {status}, stamped: {stamped}, {body}",
             token.is_some()
         );
+    }
+
+    // A browser asks first. CORS wraps the merged routes too, and answers
+    // before the credentials are checked, as browsers send preflights
+    // without them.
+    for origin in [DESKTOP, ELSEWHERE] {
+        let headers = [("origin", origin), ("access-control-request-method", "GET")];
+        let answer = http(&address, "OPTIONS", "/health", &headers).await?;
+        let status = answer.lines().next().unwrap_or_default();
+        let allowed = answer.contains(&format!("access-control-allow-origin: {origin}"));
+        println!("OPTIONS /health from {origin} → {status}, allowed: {allowed}");
+        anyhow::ensure!(
+            allowed == (origin == DESKTOP),
+            "the preflight from {origin}"
+        );
+    }
+
+    // Any other request from elsewhere is refused, WebSockets included:
+    // browsers don't apply CORS to them.
+    let mut elsewhere = format!("ws://{address}/ticks").into_client_request()?;
+    elsewhere
+        .headers_mut()
+        .insert("authorization", format!("Bearer {TOKEN}").parse()?);
+    elsewhere.headers_mut().insert("origin", ELSEWHERE.parse()?);
+    match tokio_tungstenite::connect_async(elsewhere).await {
+        Err(WsError::Http(response)) if response.status() == 403 => {
+            println!("WebSocket from {ELSEWHERE} → {}", response.status());
+        }
+        other => anyhow::bail!("a WebSocket from {ELSEWHERE}: {:?}", other.map(|_| ())),
     }
 
     let mut request = format!("ws://{address}/ticks").into_client_request()?;
@@ -132,10 +170,29 @@ async fn run() -> anyhow::Result<()> {
 
 /// A plain HTTP/1.1 GET, returning the whole answer as text.
 async fn http_get(address: &str, path: &str, token: Option<&str>) -> anyhow::Result<String> {
+    match token {
+        Some(token) => {
+            let bearer = format!("Bearer {token}");
+            http(address, "GET", path, &[("authorization", &bearer)]).await
+        }
+        None => http(address, "GET", path, &[]).await,
+    }
+}
+
+/// A plain HTTP/1.1 request, returning the whole answer as text.
+async fn http(
+    address: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> anyhow::Result<String> {
     let mut stream = TcpStream::connect(address).await?;
-    let authorization = token.map_or(String::new(), |t| format!("authorization: Bearer {t}\r\n"));
+    let headers: String = headers
+        .iter()
+        .map(|(name, value)| format!("{name}: {value}\r\n"))
+        .collect();
     let request = format!(
-        "GET {path} HTTP/1.1\r\nhost: {address}\r\n{authorization}connection: close\r\n\r\n"
+        "{method} {path} HTTP/1.1\r\nhost: {address}\r\n{headers}connection: close\r\n\r\n"
     );
     stream.write_all(request.as_bytes()).await?;
     let mut answer = String::new();
