@@ -16,7 +16,7 @@ Applications depend on one crate, `teta-wot`, from the Git repository:
 
 ```toml
 [dependencies]
-teta-wot = { git = "https://github.com/lucaswewa/teta-wot", tag = "v0.2.0" }
+teta-wot = { git = "https://github.com/lucaswewa/teta-wot", tag = "v0.3.0" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 anyhow = "1"
 ```

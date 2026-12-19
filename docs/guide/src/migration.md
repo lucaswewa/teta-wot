@@ -1,6 +1,6 @@
 # Migrating
 
-This page is for code that already exists: Things written for LabThings in Python, and applications built on `teta-wot` 0.1.
+This page is for code that already exists: Things written for LabThings in Python, and applications built on an earlier `teta-wot`.
 
 ## From LabThings in Python
 
@@ -23,6 +23,39 @@ A Thing keeps its shape: the same properties, actions and settings, and the same
 | `labthings_fastapi.ThingClient` | Works against `teta-wot` servers as it is. In Rust, Things use each other in-process, through `ThingRef`s | [Using Things](using_things.md) |
 
 Blobs, MJPEG streams, events and custom endpoints have chapters of their own. The default wire profile, `tetathing`, answers with LabThings' status codes and error bodies. [Wire profiles](wire_profiles.md) compares it with the W3C one.
+
+## From `teta-wot` 0.2 to 0.3
+
+Point the dependency at the new tag:
+
+```toml
+[dependencies]
+teta-wot = { git = "https://github.com/lucaswewa/teta-wot", tag = "v0.3.0" }
+```
+
+These are unchanged:
+
+- the minimum Rust version, 1.98;
+- configuration files and the command line;
+- settings files;
+- Thing Description `id`s;
+- problem types;
+- both wire profiles' answers, unless you choose origins or hosts (below).
+
+### Code that may not compile
+
+- **`HttpOptions`** gained `cors` and `hosts`. End the literal with `..HttpOptions::default()`, or add `cors: Default::default()` and `hosts: Default::default()`.
+
+### Behaviour to check
+
+- **The OpenAPI document's version.** Unless `ThingServerBuilder::api_info` sets one, `info.version` is now `0.3.0`.
+
+### What's new
+
+Both are off unless you choose them:
+
+- which web pages may use a server from a browser, by their origin ([Security](security.md#which-web-pages-may-use-the-server));
+- which `Host` names it answers to, against DNS rebinding ([Security](security.md#which-hosts-the-server-answers-to)).
 
 ## From `teta-wot` 0.1 to 0.2
 

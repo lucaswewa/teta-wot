@@ -4,6 +4,10 @@ All notable changes to `teta-wot` are recorded here, in the format of [Keep a Ch
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+For servers that browsers use: CORS for chosen origins, and refusing unexpected `Host` headers. Both are off unless chosen. Upgrading from 0.2 needs code changes only where `HttpOptions` is built with a struct literal. The guide's [*Migrating*](https://github.com/lucaswewa/teta-wot/blob/v0.3.0/docs/guide/src/migration.md) page has the details.
+
 ### Added
 
 - **CORS for chosen origins.** `Cors::origins([…])`, in `HttpOptions::cors` or through `ThingServerBuilder::cors`, allows only the web pages it lists, and the server's own: those whose origin's host and port are the request's `Host`.
@@ -128,5 +132,6 @@ The first release. Everything below is new.
 - **The guide:** an mdBook guide.
 - **Hardening:** fuzzing of validation, the WebSocket parser and request bodies; a shutdown-under-load test; and the soak tool (`tools/soak`).
 
+[0.3.0]: https://github.com/lucaswewa/teta-wot/releases/tag/v0.3.0
 [0.2.0]: https://github.com/lucaswewa/teta-wot/releases/tag/v0.2.0
 [0.1.0]: https://github.com/lucaswewa/teta-wot/releases/tag/v0.1.0
