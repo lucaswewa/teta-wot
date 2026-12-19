@@ -55,7 +55,7 @@ pub use ndarray;
 pub mod server {
     pub use teta_wot_http::{Access, Auth, Authenticator, Authorizer, Operation, Rejection};
     pub use teta_wot_http::{
-        DOCS_OFFLINE, FallbackPage, HTTP_BASIC_PROFILE, HTTP_SSE_PROFILE, HttpOptions,
+        Cors, DOCS_OFFLINE, FallbackPage, HTTP_BASIC_PROFILE, HTTP_SSE_PROFILE, HttpOptions,
         PROBLEM_TYPES_URL, REDOC_VERSION, RESERVED_THING_NAMES, RouteError, SWAGGER_UI_VERSION,
         Security, WireProfile, default_server_id, fallback_router, openapi, operation_id,
         problem_type, td_id, thing_description,

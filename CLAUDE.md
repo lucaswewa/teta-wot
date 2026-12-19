@@ -12,9 +12,9 @@
 - **One branch and one pull request per change.** The owner approves every pull request before it is merged.
   - Never merge without that approval.
   - Never push to `main`, and never create a tag, without the owner's word.
-- **Phases driven by OScope.** Work planned in [OScope](https://github.com/lucaswewa/OScope) uses the branch `u/uNN-short-name` and the pull-request title `UNN: <title>`.
-  - The spec is in OScope's `docs/milestone-1/phases.md`.
-  - The phase's notes, with its design decisions, go into OScope (`docs/milestone-1/notes/UNN-short-name.md`), not here.
+- **Phases driven by OScope or tetera2.** Work planned in [OScope](https://github.com/lucaswewa/OScope) or [tetera2](https://github.com/lucaswewa/tetera2) uses the branch `u/uNN-short-name` and the pull-request title `UNN: <title>`.
+  - The spec is in OScope's `docs/milestone-1/phases.md`, or tetera2's `docs/plan/teta-wot.md` (from U07).
+  - An OScope phase's notes, with its design decisions, go into OScope (`docs/milestone-1/notes/UNN-short-name.md`), not here. A tetera2 phase's go in its pull request's description.
   - Here go the code, its tests, an example of the feature, the CHANGELOG entry and the guide pages.
 - **Every user-facing change** gets an entry under `## [Unreleased]` in `CHANGELOG.md`, saying what changed for users. A breaking change says how to adapt.
 - **Breaking changes are avoided where possible.** These surfaces are stable within a minor version:

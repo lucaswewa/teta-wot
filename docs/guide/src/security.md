@@ -34,6 +34,26 @@ The TDs say what is required. `securityDefinitions` has `basic_sc` or `bearer_sc
 
 The [`bearer-security`](https://github.com/lucaswewa/teta-wot/tree/main/examples/bearer-security) example shows the answers with and without a token.
 
+## Which web pages may use the server
+
+A browser sends a page's origin with its requests, as `Origin`. It lets the page read an answer only if the server allows that origin, by CORS. By default a server allows every origin, with credentials. To allow only some, such as a desktop app's page:
+
+```rust,ignore
+use teta_wot::server::Cors;
+
+let server = ThingServer::builder()
+    .cors(Cors::origins(["http://tauri.localhost"]))
+    .thing("stage", Stage::default())
+    .build()?;
+```
+
+- **Each origin** is `scheme://host` or `scheme://host:port`, as browsers send it. Case doesn't matter. Anything else, such as a path or `*`, fails the build.
+- **The server's own pages are always allowed:** a page whose origin's host and port are the request's `Host`.
+- **Any other origin** is refused. Its preflights are answered `400`, so the browser doesn't send the requests they ask about. Its other requests are answered `403`, before they reach a route: browsers send some without a preflight, such as a form's `POST`, which would invoke an action, and they don't apply CORS to WebSockets.
+- **It isn't a credential.** Programs other than browsers send any `Origin` they like, or none, and a request without one is never refused for it. Use an origin list with credentials, not instead of them.
+
+The [`custom-routes`](https://github.com/lucaswewa/teta-wot/tree/main/examples/custom-routes) example shows the answers.
+
 ## Your own authentication and authorisation
 
 When one password or token isn't enough, such as for several people with different rights, the application decides for itself:
