@@ -41,6 +41,7 @@ mod docs;
 mod endpoint;
 mod fallback;
 mod handlers;
+mod hosts;
 mod observe;
 mod openapi;
 mod output;
@@ -62,6 +63,7 @@ pub use cors::Cors;
 pub use docs::{OFFLINE as DOCS_OFFLINE, REDOC_VERSION, SWAGGER_UI_VERSION};
 pub use endpoint::{Endpoint, PathParams};
 pub use fallback::{FallbackPage, fallback_router};
+pub use hosts::Hosts;
 pub use openapi::{openapi, operation_id};
 pub use problem::{PROBLEM_TYPES_URL, problem_type};
 pub use routes::RESERVED_THING_NAMES;
@@ -101,6 +103,8 @@ pub struct HttpOptions {
     /// Which web pages may use the server from a browser, by their origin:
     /// every origin by default ([`Cors`]).
     pub cors: Cors,
+    /// Which `Host` a request may name: every one by default ([`Hosts`]).
+    pub hosts: Hosts,
 }
 
 impl Default for HttpOptions {
@@ -114,6 +118,7 @@ impl Default for HttpOptions {
             security: None,
             auth: Auth::default(),
             cors: Cors::default(),
+            hosts: Hosts::default(),
         }
     }
 }
@@ -229,6 +234,9 @@ pub enum RouteError {
     /// An origin given to [`Cors::origins`] isn't written as one.
     #[error("invalid CORS origin `{0}`: it must be like `http://localhost:8000`, with no path")]
     InvalidOrigin(String),
+    /// A name given to [`Hosts::only`] isn't written as a host.
+    #[error("invalid host `{0}`: it must be like `localhost` or `lab-pc.local:8000`")]
+    InvalidHost(String),
     /// A custom endpoint wasn't made with [`Endpoint`].
     #[error("the endpoint `{path}` of Thing `{thing}` wasn't made with `teta_wot::http::Endpoint`")]
     ForeignEndpoint {
@@ -262,6 +270,9 @@ pub fn router(runtime: Arc<Runtime>, options: HttpOptions) -> Result<Router, Rou
 ///   ones (`|all| all.layer(…)`).
 /// - **CORS** wraps everything, for the origins
 ///   [`cors`](HttpOptions::cors) allows.
+/// - **The `Host` check** wraps CORS: a request naming a host that
+///   [`hosts`](HttpOptions::hosts) doesn't accept is answered `421`, before
+///   anything else.
 /// - **Every request carries `shutdown`,** for the [`ShutdownToken`]
 ///   extractor.
 pub fn router_with(
@@ -282,8 +293,13 @@ pub fn router_with(
         return Err(RouteError::InvalidPrefix(options.api_prefix));
     }
     options.cors.check()?;
+    options.hosts.check()?;
     let policy = Arc::new(cors::Policy {
         cors: options.cors.clone(),
+        profile: options.profile,
+    });
+    let hosts = Arc::new(hosts::Policy {
+        hosts: options.hosts.clone(),
         profile: options.profile,
     });
     let things = routes::Routes::build(&runtime, &options.api_prefix)?;
@@ -310,7 +326,8 @@ pub fn router_with(
         .merge(merged);
     Ok(wrap(all)
         .layer(axum::Extension(shutdown))
-        .layer(axum::middleware::from_fn_with_state(policy, cors::cors)))
+        .layer(axum::middleware::from_fn_with_state(policy, cors::cors))
+        .layer(axum::middleware::from_fn_with_state(hosts, hosts::hosts)))
 }
 
 /// A Thing's Thing Description as the server serves it at `base` (such as

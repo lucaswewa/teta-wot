@@ -54,6 +54,25 @@ let server = ThingServer::builder()
 
 The [`custom-routes`](https://github.com/lucaswewa/teta-wot/tree/main/examples/custom-routes) example shows the answers.
 
+## Which hosts the server answers to
+
+A web page can make its own hostname resolve to `127.0.0.1` after it has loaded, which is DNS rebinding. Its requests then reach a server on loopback as its own origin, so CORS doesn't stop them. They still name its hostname in `Host`. A server that accepts only its own names refuses them:
+
+```rust,ignore
+use teta_wot::server::Hosts;
+
+let server = ThingServer::builder()
+    .hosts(Hosts::loopback()) // localhost, 127.0.0.1 and [::1], on any port
+    .thing("stage", Stage::default())
+    .build()?;
+```
+
+- **`Hosts::only([…])`** accepts the names it lists, such as `lab-pc.local` or `lab-pc.local:8000`. A name without a port is accepted on any port. `Hosts::LOOPBACK` holds loopback's names, to add others to.
+- **Any other `Host`** is answered `421 Misdirected Request`, before CORS, credentials and routes. So is a request without one. A `TestClient` sends `Host: testserver` unless given another with `with_host`.
+- **By default every `Host` is accepted,** as a server reached by any of a machine's names needs.
+
+The [`custom-routes`](https://github.com/lucaswewa/teta-wot/tree/main/examples/custom-routes) example accepts loopback's names only. Serve it with `--serve`, and try `curl -H "Host: evil.example"` against it.
+
 ## Your own authentication and authorisation
 
 When one password or token isn't enough, such as for several people with different rights, the application decides for itself:

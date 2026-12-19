@@ -6,11 +6,18 @@
 //! WebSocket of ticks that ends as soon as the server starts shutting down.
 //! A layer stamps every answer, the Things' included. The server needs a
 //! bearer token, and only a desktop app's page, besides the server's own,
-//! may use it from a browser.
+//! may use it from a browser. On loopback, it accepts only loopback's names
+//! in `Host`, so a page whose hostname was rebound to `127.0.0.1` can't use
+//! it either.
+//!
+//! `cargo run -p custom-routes` shows the answers and exits; `--serve`
+//! serves on port 8000 (or `--port`) until Ctrl-C, for `curl`.
 
+use std::net::Ipv4Addr;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use futures_util::StreamExt;
 use teta_wot::http::ShutdownToken;
 use teta_wot::http::axum::Router;
@@ -20,7 +27,7 @@ use teta_wot::http::axum::middleware::{self, Next};
 use teta_wot::http::axum::response::Response;
 use teta_wot::http::axum::routing::get;
 use teta_wot::prelude::*;
-use teta_wot::server::{Cors, Security};
+use teta_wot::server::{Cors, Hosts, Security, shutdown_signal};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::tungstenite::Error as WsError;
@@ -84,6 +91,7 @@ async fn run() -> anyhow::Result<()> {
         .thing("lamp", Lamp::default())
         .security(Security::bearer(TOKEN))
         .cors(Cors::origins([DESKTOP]))
+        .hosts(Hosts::loopback())
         .merge(
             Router::new()
                 .route("/health", get(|| async { "ok" }))
@@ -91,6 +99,19 @@ async fn run() -> anyhow::Result<()> {
         )
         .layer(middleware::from_fn(stamp))
         .build()?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--serve") {
+        let port: u16 = match args.iter().position(|a| a == "--port") {
+            Some(i) => args.get(i + 1).context("--port needs a number")?.parse()?,
+            None => 8000,
+        };
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+        let at = listener.local_addr()?;
+        println!("serving on http://{at}/ until Ctrl-C");
+        println!("  curl -i -H \"Authorization: Bearer {TOKEN}\" http://{at}/health");
+        println!("  curl -i -H \"Host: evil.example\" http://{at}/health");
+        return Ok(server.serve_with(listener, shutdown_signal()).await?);
+    }
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?.to_string();
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
@@ -127,6 +148,13 @@ async fn run() -> anyhow::Result<()> {
             "the preflight from {origin}"
         );
     }
+
+    // A page whose hostname was rebound to 127.0.0.1 is its own origin, so
+    // CORS lets it in. It still names its hostname in `Host`.
+    let answer = http(&address, "GET", "/health", &[("host", "evil.example")]).await?;
+    let status = answer.lines().next().unwrap_or_default();
+    println!("GET /health, Host: evil.example → {status}");
+    anyhow::ensure!(status.contains(" 421 "), "a rebound hostname was accepted");
 
     // Any other request from elsewhere is refused, WebSockets included:
     // browsers don't apply CORS to them.
@@ -187,13 +215,15 @@ async fn http(
     headers: &[(&str, &str)],
 ) -> anyhow::Result<String> {
     let mut stream = TcpStream::connect(address).await?;
+    let host = match headers.iter().any(|(name, _)| *name == "host") {
+        true => String::new(),
+        false => format!("host: {address}\r\n"),
+    };
     let headers: String = headers
         .iter()
         .map(|(name, value)| format!("{name}: {value}\r\n"))
         .collect();
-    let request = format!(
-        "{method} {path} HTTP/1.1\r\nhost: {address}\r\n{headers}connection: close\r\n\r\n"
-    );
+    let request = format!("{method} {path} HTTP/1.1\r\n{host}{headers}connection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await?;
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await?;

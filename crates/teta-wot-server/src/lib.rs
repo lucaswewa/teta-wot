@@ -33,7 +33,7 @@ use axum::serve::Listener;
 use teta_wot_core::{
     BuildError, FromConfig, Runtime, RuntimeBuilder, SlotSelection, StartupError, Thing,
 };
-use teta_wot_http::{Cors, HttpOptions, RouteError};
+use teta_wot_http::{Cors, Hosts, HttpOptions, RouteError};
 use tokio::net::TcpListener;
 use tower::{Layer, Service};
 
@@ -284,6 +284,14 @@ impl ThingServerBuilder {
     /// [`Cors::origins`] lists, and the server's own.
     pub fn cors(mut self, cors: Cors) -> Self {
         self.http.cors = cors;
+        self
+    }
+
+    /// Which `Host` a request may name: [`Hosts::any`], the default,
+    /// [`Hosts::loopback`] for a server bound to loopback, or the names
+    /// [`Hosts::only`] lists. Any other is answered `421`.
+    pub fn hosts(mut self, hosts: Hosts) -> Self {
+        self.http.hosts = hosts;
         self
     }
 
