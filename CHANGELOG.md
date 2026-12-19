@@ -13,10 +13,16 @@ All notable changes to `teta-wot` are recorded here, in the format of [Keep a Ch
   - **An origin written with a path,** a trailing slash, `*` or `null` fails the build, with `RouteError::InvalidOrigin`.
   - **The default is unchanged:** `Cors::any_origin()`, every origin mirrored with credentials. The fallback server keeps it.
   - **The `custom-routes` example** allows a desktop app's page, and shows another origin's preflight and WebSocket refused.
+- **Refusing unexpected `Host` headers,** against DNS rebinding. `Hosts::loopback()`, in `HttpOptions::hosts` or through `ThingServerBuilder::hosts`, accepts only `localhost`, `127.0.0.1` and `[::1]` in `Host`, on any port. `Hosts::only([…])` accepts the names it lists, each on any port, or on the one it gives.
+  - **Any other `Host`** is answered `421 Misdirected Request`, before CORS, credentials and routes. So is a request without one.
+  - **Over HTTP/2,** the URI's authority counts when there is no `Host`.
+  - **A name written with a scheme,** a path or `*` fails the build, with `RouteError::InvalidHost`.
+  - **The default is unchanged:** `Hosts::any()`, every `Host` accepted. The fallback server keeps it.
+  - **The `custom-routes` example** accepts loopback's names only, shows a rebound hostname refused, and serves for `curl` with `--serve`.
 
 ### Changed
 
-- **`HttpOptions` has a new public field, `cors`.** Code that builds `HttpOptions` with a struct literal must add `cors: Default::default()`, or end with `..HttpOptions::default()`.
+- **`HttpOptions` has two new public fields, `cors` and `hosts`.** Code that builds `HttpOptions` with a struct literal must add `cors: Default::default()` and `hosts: Default::default()`, or end with `..HttpOptions::default()`.
 
 ## [0.2.0] - 2026-11-11
 

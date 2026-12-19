@@ -36,10 +36,11 @@ use axum::response::Response;
 use http::header::{
     ACCESS_CONTROL_ALLOW_CREDENTIALS, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS,
-    ACCESS_CONTROL_REQUEST_METHOD, CONTENT_TYPE, HOST, ORIGIN, VARY,
+    ACCESS_CONTROL_REQUEST_METHOD, CONTENT_TYPE, ORIGIN, VARY,
 };
 use http::{HeaderValue, Method, StatusCode};
 
+use crate::hosts::{authority, request_host};
 use crate::problem::HttpError;
 use crate::{RouteError, WireProfile};
 
@@ -118,43 +119,14 @@ impl Cors {
 /// Whether `text` is `scheme://host` or `scheme://host:port`, and nothing
 /// more. A host is a name or an IPv4 address, or an IPv6 address in brackets.
 fn is_origin(text: &str) -> bool {
-    let Some((scheme, authority)) = text.split_once("://") else {
+    let Some((scheme, authority_part)) = text.split_once("://") else {
         return false;
     };
-    let scheme_ok = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+    scheme.starts_with(|c: char| c.is_ascii_alphabetic())
         && scheme
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    let (host_ok, port) = match authority.strip_prefix('[') {
-        Some(rest) => match rest.split_once(']') {
-            Some((address, port)) => (
-                !address.is_empty()
-                    && address
-                        .chars()
-                        .all(|c| c.is_ascii_hexdigit() || matches!(c, ':' | '.')),
-                port,
-            ),
-            None => (false, ""),
-        },
-        None => {
-            let (host, port) = match authority.find(':') {
-                Some(at) => authority.split_at(at),
-                None => (authority, ""),
-            };
-            (
-                !host.is_empty()
-                    && host
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.')),
-                port,
-            )
-        }
-    };
-    let port_ok = port.is_empty()
-        || port
-            .strip_prefix(':')
-            .is_some_and(|p| !p.is_empty() && p.len() <= 5 && p.parse::<u16>().is_ok());
-    scheme_ok && host_ok && port_ok
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && authority(authority_part).is_some()
 }
 
 /// What the CORS layer needs from the options.
@@ -182,7 +154,7 @@ pub(crate) async fn cors(
     let origin = request.headers().get(ORIGIN).cloned();
     let allowed = origin
         .as_ref()
-        .is_none_or(|o| policy.cors.allows(o, host(&request)));
+        .is_none_or(|o| policy.cors.allows(o, request_host(&request)));
     if let Some(origin) = &origin
         && request.method() == Method::OPTIONS
         && request
@@ -226,16 +198,6 @@ pub(crate) async fn cors(
         );
     }
     response
-}
-
-/// The host and port the request was sent to: its `Host`, or its URI's
-/// authority over HTTP/2.
-fn host(request: &Request) -> Option<&str> {
-    request
-        .headers()
-        .get(HOST)
-        .and_then(|h| h.to_str().ok())
-        .or_else(|| request.uri().authority().map(|a| a.as_str()))
 }
 
 fn preflight(origin: &HeaderValue, requested_headers: Option<&HeaderValue>) -> Response {
@@ -305,6 +267,7 @@ mod tests {
             "http://user@client.example",
             "http://client.example:",
             "http://client.example:65536",
+            "http://client.example:+80",
             "http://client.example:8000:1",
             "http://[::1",
             "http://[]",

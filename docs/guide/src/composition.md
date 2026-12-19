@@ -24,7 +24,7 @@ let server = ThingServer::builder()
 **What merged routes share with the Things' routes:**
 
 - **Credentials.** With `security` set, merged routes need the same credentials, and answer `401` without them.
-- **CORS headers.**
+- **CORS headers,** and the `Host` check.
 - **Layers** added with `ThingServerBuilder::layer`.
 - **The graceful shutdown.**
 
